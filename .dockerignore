@@ -1,0 +1,3 @@
+# The Dockerfile copies nothing from the context: the build stage fetches the
+# upstream source by commit.
+**
