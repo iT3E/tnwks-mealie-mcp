@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Test the image before a push: start it as the cluster runs it (read-only
+# root, uid 1000, no capability) against a real Mealie, and call each tool as a
+# user that is not an admin (test/suite.mjs has the list of checks). It needs
+# Docker only. Mealie, its data, its users and the token of the server live for
+# one run, on a network without a way out.
+set -euo pipefail
+ref="${1:?usage: bin/image-test IMAGE_REF}"
+here="$(cd "$(dirname "$0")/.." && pwd)"
+
+# The Mealie that the cluster runs. Renovate moves the tag and its digest
+# (.github/renovate.json5), and test/setup.mjs checks that the image is the
+# version of the tag.
+# renovate: datasource=docker depName=ghcr.io/mealie-recipes/mealie
+mealie_image=ghcr.io/mealie-recipes/mealie:v3.33.0@sha256:43e341f29ce3929e90ba3492e6f72046793bb18833d81138b0b0149903882392
+mealie_version="${mealie_image#*:}"
+mealie_version="${mealie_version%@*}"
+
+run="mealie-mcp-test-$$"
+work="$(mktemp -d)"
+cleanup() {
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    for name in server mealie fixture; do
+      echo "--- log of $name" >&2
+      docker logs --tail 60 "$run-$name" >&2 || true
+    done
+  fi
+  docker rm -f -v "$run-server" "$run-mealie" "$run-fixture" >/dev/null 2>&1 || true
+  docker network rm "$run" >/dev/null 2>&1 || true
+  rm -rf "$work"
+  exit "$status"
+}
+trap cleanup EXIT
+
+# What the image sets: each tool on, no filter, no token, not root.
+settings="$(docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$ref")"
+grep -qx 'MCP_PRESET=full' <<<"$settings"
+if grep -E '^(MCP_GROUPS|MCP_READ_ONLY|MEALIE_URL|MEALIE_API_TOKEN)=' <<<"$settings"; then
+  echo "the image sets a variable that it must leave unset" >&2
+  exit 1
+fi
+test "$(docker image inspect --format '{{.Config.User}}' "$ref")" = 1000:1000
+
+# The first account of a new Mealie has a public default password. The image
+# names it, so no password is in this repo.
+MEALIE_ADMIN_PASSWORD="$(docker run --rm --network none --entrypoint /opt/mealie/bin/python "$mealie_image" \
+  -c 'from mealie.core.config import get_app_settings; print(get_app_settings()._DEFAULT_PASSWORD)' | tail -n 1)"
+export MEALIE_ADMIN_PASSWORD
+
+docker network create --internal "$run" >/dev/null
+
+# The scripts of the test run in the image under test: it has Node.
+node_run() {
+  docker run --rm --network "$run" --user 1000:1000 -v "$here:/repo:ro" --entrypoint node \
+    -e MEALIE_URL=http://mealie:9000 -e MEALIE_VERSION="$mealie_version" -e MCP_URL=http://server:3000 \
+    -e MEALIE_ADMIN_PASSWORD \
+    "$ref" "$@"
+}
+
+docker run -d --name "$run-fixture" --network "$run" --network-alias fixture --user 1000:1000 \
+  -v "$here/test:/test:ro" --entrypoint node "$ref" /test/fixture.mjs >/dev/null
+
+# HTTP_ALLOW_LIST: Mealie fetches no private address, and the fixture has one.
+docker run -d --name "$run-mealie" --network "$run" --network-alias mealie \
+  -e DB_ENGINE=sqlite -e ALLOW_SIGNUP=false -e TZ=UTC -e BASE_URL=http://mealie:9000 \
+  -e HTTP_ALLOW_LIST=fixture "$mealie_image" >/dev/null
+
+node_run /repo/test/setup.mjs >"$work/server.env"
+
+docker run -d --name "$run-server" --network "$run" --network-alias server \
+  --read-only --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges \
+  -e MEALIE_URL=http://mealie:9000 --env-file "$work/server.env" "$ref" >/dev/null
+
+node_run /repo/test/suite.mjs
