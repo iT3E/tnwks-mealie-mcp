@@ -8,12 +8,15 @@
 // 4. The recipe of another user of the household: update works, delete does not.
 // 5. A recipe and a cookbook set public through the tools get 404 on the
 //    explore routes without a login, with a private group and household.
+// 6. The same user, made an admin as in the design, deletes the recipe of
+//    another user of the household.
 //
 // A failed check does not stop the run: the end lists each one.
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mcpClient } from "./mcp.mjs";
-import { loginAsAdmin, waitFor } from "./mealie.mjs";
+import { login, loginAsAdmin, waitFor } from "./mealie.mjs";
 import { png } from "./png.mjs";
 
 const TOOLS = JSON.parse(readFileSync(new URL("../tools.json", import.meta.url), "utf8"));
@@ -365,6 +368,39 @@ await check("a note on the media route", async () => {
   await tool("upload_recipe_image", { slug, image_base64: png().toString("base64"), extension: "png" });
   const res = await fetch(`${mealieUrl}/api/media/recipes/${id}/images/original.webp`);
   console.log(`     private household, image of a recipe by its ID, no login: HTTP ${res.status}`);
+});
+
+// --------------------------------------------- the admin and another's recipe
+
+// Last, since the user of the server stays an admin after it. The owner of the
+// recipe is a third user, neither an admin nor the user of the server.
+await check("an admin deletes the recipe of another user, and a user that is not an admin does not", async () => {
+  const other = { username: "other-test", password: randomUUID() };
+  await admin("POST", "/admin/users", {
+    ...other,
+    fullName: "Other test",
+    email: "other-test@example.com",
+    group: adminUser.group,
+    household: adminUser.household,
+    admin: false,
+  });
+  const owner = await login(mealieUrl, other);
+  const self = await owner("GET", "/users/self");
+  assert.equal(self.admin, false);
+  assert.equal(self.householdId, adminUser.householdId);
+  assert.notEqual(self.id, user.id);
+  const slug = await owner("POST", "/recipes", { name: "Recipe Of The Other User" });
+  assert.equal((await owner("GET", `/recipes/${slug}`)).userId, self.id);
+
+  assert.equal((await tool("get_current_user")).admin, false);
+  assert.equal(await allowed("delete_recipe", { slug }), false, "a user that is not an admin");
+  assert.equal((await owner("GET", `/recipes/${slug}`)).slug, slug, "the recipe after the refused delete");
+
+  const account = await admin("GET", `/admin/users/${user.id}`);
+  await admin("PUT", `/admin/users/${user.id}`, { ...account, admin: true });
+  assert.equal((await tool("get_current_user")).admin, true);
+  await tool("delete_recipe", { slug });
+  await assert.rejects(owner("GET", `/recipes/${slug}`), /HTTP 404/);
 });
 
 if (failures.length > 0) {

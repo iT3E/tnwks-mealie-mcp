@@ -28,7 +28,7 @@ tnwks-coe (Design Doc 4.1 and 4.3, ADR-093 and ADR-094).
   no name. tnwks-ops sets the address and the API key at run time.
 - **The tests:** `npm test` (the pins, the settings and the tool list) and
   `bin/image-test` (Docker only: a real Mealie, a user that is not an admin,
-  each tool, the permissions and the privacy). Its users and tokens are made in
+  each tool, the permissions, the privacy, and the delete of an admin). Its users and tokens are made in
   the run and end with it.
 
 ## Change workflow

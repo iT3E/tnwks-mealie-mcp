@@ -3,7 +3,7 @@
 The Mealie server image of the household agent:
 [mealie-mcp](https://github.com/daften/mealie-mcp) by daften, built from the
 source of upstream release v1.1.0 at its commit, and served over MCP Streamable
-HTTP with its 60 tools. It acts as one Mealie user that is not an admin.
+HTTP with its 60 tools. It acts as one Mealie user, which is an admin.
 tnwks-ops runs it for the household coordinator, behind a gateway route of its
 own. The design is effort 0021 in tnwks-coe (Design Doc 4.1 and 4.3, ADR-093 and
 ADR-094).
@@ -30,10 +30,13 @@ ADR-094).
 
 ## The Mealie user
 
-- It is not an admin. It needs the permission to organize: Mealie asks for it on
-  each create, update, merge and delete of foods, units, categories, tags and
-  recipe tools. Recipes, cookbooks, shopping lists and meal plans need no
-  permission.
+- It is an admin, for one reason: only an admin can delete a recipe of another
+  user of the household. No tool calls the admin API of Mealie, but the token
+  opens it to its holder.
+- A user that is not an admin can do all the rest with the permission to
+  organize: Mealie asks for it on each create, update, merge and delete of foods,
+  units, categories, tags and recipe tools. Recipes, cookbooks, shopping lists
+  and meal plans need no permission.
 - No tool needs the permission to manage. It lets the holder of the token change
   the preferences of the group through the API of Mealie, the private setting
   included.
@@ -46,7 +49,7 @@ v3.33.0 only.
 
 - Mealie lets a user that is not an admin delete only its own recipes. On a
   recipe of another user, `update_recipe` works and `delete_recipe` is
-  refused.
+  refused. For an admin, `delete_recipe` works too.
 - `search_recipes` never shows a `last_made` date: Mealie sends it with no
   recipe. `mark_recipe_made` does set the date.
 - The private setting covers the explore routes, not the media route: Mealie
@@ -83,7 +86,8 @@ v3.33.0 only.
 - `bin/image-test <image ref>`: starts Mealie and the image on a Docker network
   without a way out, makes a user that is not an admin, and calls each of the 60
   tools, with create, read, update and delete in each group. It checks the
-  permissions above. With a private group and household, it checks that a recipe
+  permissions above, and that the same user, once an admin, deletes the recipe
+  of another user. With a private group and household, it checks that a recipe
   and a cookbook set public through the tools get 404 on the explore routes
   without a login, and that the same routes answer 200 when both are public. It
   needs Docker only. CI runs it on each build before a push.
