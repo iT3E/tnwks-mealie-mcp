@@ -1,0 +1,36 @@
+---
+name: "Privacy (comments)"
+
+# Managed by Copier from https://github.com/iT3E/app-repo-template (see
+# .copier-answers.yml). The logic is in the reusable workflow it calls, from
+# https://github.com/iT3E/github-workflows. The template pins that release
+# (@<sha> # vX.Y.Z), and a template release moves it here as a
+# `copier update` PR.
+#
+# bin/privacy-check --text on comments, reviews and issues, right after
+# they're posted: a comment with a hit is deleted, a review body replaced,
+# an issue fails the run. PR titles and bodies are privacy.yaml.
+#
+# PRIVACY_TERMS is in the environment privacy, which only main and v* tags
+# deploy to. The two review events run in the PR's context, which the
+# environment refuses, so they aren't here: reviews aren't checked.
+on:
+  issue_comment: # zizmor: ignore[dangerous-triggers] no PR code is checked out or run; comment text is only read as data
+    types: [created, edited]
+  issues:
+    types: [opened, edited]
+
+permissions: {}
+
+jobs:
+  text:
+    name: privacy-text
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    uses: iT3E/github-workflows/.github/workflows/privacy-text.yaml@08936ffb4e988939f9a7e60bad39c69388fc6b27 # v1.13.0
+    with:
+      environment: privacy
+    secrets:
+      PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
