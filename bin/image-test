@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Test the image before a push: start it as the cluster runs it (read-only
 # root, uid 1000, no capability) against a real Mealie, and call each tool as a
-# user that is not an admin (test/suite.mjs has the list of checks). It needs
-# Docker only. Mealie, its data, its users and the token of the server live for
+# user that is not an admin, then delete the recipe of another user as an admin
+# (test/suite.mjs has the list of checks). It needs Docker only. Mealie, its data, its users and the token of the server live for
 # one run, on a network without a way out.
 set -euo pipefail
 ref="${1:?usage: bin/image-test IMAGE_REF}"
