@@ -10,7 +10,7 @@
 ARG UPSTREAM_VERSION=v1.1.0
 ARG UPSTREAM_COMMIT=d6c1400c875ff605af7a63e1014a087826fe61d8
 
-FROM docker.io/library/node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS build
+FROM docker.io/library/node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS build
 ARG UPSTREAM_COMMIT
 ADD https://github.com/daften/mealie-mcp.git#${UPSTREAM_COMMIT} /src
 WORKDIR /src
@@ -22,7 +22,7 @@ RUN npm ci --ignore-scripts --no-audit --no-fund \
  && npm prune --omit=dev --ignore-scripts --no-audit --no-fund \
  && npm cache clean --force && rm -rf /root/.npm
 
-FROM docker.io/library/node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4
+FROM docker.io/library/node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
 
 ARG VERSION=dev
 ARG REVISION=unknown
